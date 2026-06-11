@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Driver Alert System</title>
+  <style>
+    :root {
+      --bg:      #090c10; --surface: #111519; --border: #1e2530;
+      --text:    #dde2ea; --muted:   #6b7585;
+      --ok:      #22c55e; --warn:    #f97316; --danger: #ef4444;
+      --accent:  #3b82f6; --radius:  10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Inter','Segoe UI',system-ui,sans-serif; min-height: 100vh; }
+
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; gap: 12px; }
+    .logo-text { font-weight: 700; font-size: 16px; letter-spacing: -.3px; }
+    .logo-sub  { font-size: 11px; color: var(--muted); }
+    .status-pill { margin-left: auto; padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; letter-spacing: .4px; border: 1px solid; transition: all .3s; }
+    .status-pill.ok      { background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.4);  color: var(--ok); }
+    .status-pill.warning { background: rgba(249,115,22,.15); border-color: rgba(249,115,22,.5); color: var(--warn); }
+    .status-pill.danger  { background: rgba(239,68,68,.18);  border-color: rgba(239,68,68,.6);  color: var(--danger); animation: pulse .8s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.6} }
+    .fps-chip { font-size: 11px; color: var(--muted); padding: 3px 10px; border: 1px solid var(--border); border-radius: 20px; margin-left: 10px; }
+
+    .layout { display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px 20px; max-width: 1300px; margin: 0 auto; }
+    @media(max-width:900px){ .layout{grid-template-columns:1fr;} }
+
+    .video-wrap { background: #000; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; position: relative; aspect-ratio: 4/3; }
+    .video-wrap img { width:100%; height:100%; object-fit:cover; display:block; }
+    .video-overlay { position:absolute; inset:0; pointer-events:none; border-radius:14px; border:3px solid transparent; transition:border-color .2s; }
+    .video-overlay.warn   { border-color:var(--warn); }
+    .video-overlay.danger { border-color:var(--danger); box-shadow:inset 0 0 40px rgba(239,68,68,.25); }
+    .no-cam { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--muted); font-size:14px; gap:10px; }
+    .no-cam span { font-size:48px; }
+
+    .panel { display:flex; flex-direction:column; gap:12px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; }
+    .card-title { font-size:11px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; margin-bottom:12px; }
+
+    .metric-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+    .metric-label { font-size:13px; color:var(--muted); }
+    .metric-val { font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+    .metric-val.ok { color:var(--ok); } .metric-val.warn { color:var(--warn); } .metric-val.danger { color:var(--danger); }
+    .gauge-wrap { background:var(--border); border-radius:4px; height:6px; margin-bottom:12px; overflow:hidden; }
+    .gauge-fill { height:100%; border-radius:4px; transition:width .2s ease,background .3s; }
+
+    .pose-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+    .pose-item { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 8px; text-align:center; }
+    .pose-lbl { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+    .pose-num { font-size:20px; font-weight:700; margin-top:4px; }
+
+    .alert-banner { border-radius:var(--radius); padding:14px 16px; font-size:14px; font-weight:600; display:flex; align-items:center; gap:10px; transition:all .3s; }
+    .alert-banner.ok      { background:rgba(34,197,94,.1);  border:1px solid rgba(34,197,94,.3);  color:var(--ok); }
+    .alert-banner.warning { background:rgba(249,115,22,.12); border:1px solid rgba(249,115,22,.4); color:var(--warn); }
+    .alert-banner.danger  { background:rgba(239,68,68,.15);  border:1px solid rgba(239,68,68,.5);  color:var(--danger); animation:pulse .8s infinite; }
+    .alert-icon   { font-size:22px; }
+    .alert-reason { font-size:12px; font-weight:400; color:var(--muted); margin-top:2px; }
+
+    .control-row  { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+    .control-label { font-size:12px; color:var(--muted); width:110px; flex-shrink:0; }
+    input[type=range] { flex:1; accent-color:var(--accent); height:4px; cursor:pointer; }
+    .control-val  { font-size:12px; font-weight:600; color:var(--text); width:36px; text-align:right; }
+    .toggle { width:40px; height:22px; background:var(--border); border-radius:11px; position:relative; cursor:pointer; transition:background .2s; border:none; outline:none; }
+    .toggle.on { background:var(--accent); }
+    .toggle::after { content:''; position:absolute; top:3px; left:3px; width:16px; height:16px; background:#fff; border-radius:50%; transition:transform .2s; }
+    .toggle.on::after { transform:translateX(18px); }
+    .btn { padding:7px 16px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-size:12px; cursor:pointer; transition:background .15s; }
+    .btn:hover { background:var(--border); }
+
+    .log-list { max-height:160px; overflow-y:auto; }
+    .log-item { display:flex; gap:8px; align-items:baseline; font-size:12px; padding:4px 0; border-bottom:1px solid var(--border); }
+    .log-time { color:var(--muted); flex-shrink:0; }
+    .log-level { font-weight:700; flex-shrink:0; width:60px; }
+    .log-level.WARNING { color:var(--warn); } .log-level.DANGER { color:var(--danger); }
+    .log-reason { color:var(--muted); font-size:11px; }
+    .log-empty  { color:var(--muted); font-size:12px; font-style:italic; padding:8px 0; }
+    ::-webkit-scrollbar{width:4px;} ::-webkit-scrollbar-track{background:var(--bg);} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+  </style>
+</head>
+<body>
+
+<header>
+  <span style="font-size:22px">🚗</span>
+  <div>
+    <div class="logo-text">Driver Alert System</div>
+    <div class="logo-sub">Real-time Drowsiness Detection · OpenCV Haar Cascades</div>
+  </div>
+  <span id="status-pill" class="status-pill ok">ALERT</span>
+  <span class="fps-chip" id="fps-chip">— FPS</span>
+</header>
+
+<div class="layout">
+  <div>
+    <div class="video-wrap">
+      <img id="feed" src="/video_feed" alt="Camera feed"
+           onerror="document.getElementById('no-cam').style.display='flex';this.style.display='none'" />
+      <div class="video-overlay" id="video-overlay"></div>
+      <div class="no-cam" id="no-cam" style="display:none">
+        <span>📷</span>
+        <div>Camera not available</div>
+        <div style="font-size:12px">Connect a webcam and refresh</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="alert-banner ok" id="alert-banner">
+      <span class="alert-icon" id="alert-icon">✅</span>
+      <div>
+        <div id="alert-label">Driver Alert</div>
+        <div class="alert-reason" id="alert-reason">All metrics normal</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Eye Aspect Ratio (EAR)</div>
+      <div class="metric-row">
+        <span class="metric-label">EAR (avg)</span>
+        <span class="metric-val ok" id="ear-val">—</span>
+      </div>
+      <div class="gauge-wrap"><div class="gauge-fill" id="ear-gauge" style="width:0%;background:var(--ok)"></div></div>
+      <div class="metric-row" style="margin-bottom:0">
+        <span class="metric-label">Left eye</span>
+        <span id="lear-val" style="font-size:14px;font-weight:600;color:var(--muted)">—</span>
+        <span class="metric-label" style="text-align:right">Right eye</span>
+        <span id="rear-val" style="font-size:14px;font-weight:600;color:var(--muted)">—</span>
+      </div>
+      <div style="margin-top:12px">
+        <div class="metric-row" style="margin-bottom:6px">
+          <span class="metric-label" style="font-size:12px">Closed frame counter</span>
+          <span id="closed-frames" style="font-size:13px;font-weight:600">0</span>
+        </div>
+        <div class="gauge-wrap" style="height:8px"><div class="gauge-fill" id="closed-gauge" style="width:0%;background:var(--ok)"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Head Pose Estimation</div>
+      <div class="pose-grid">
+        <div class="pose-item"><div class="pose-lbl">Pitch</div><div class="pose-num" id="pitch-val">—</div></div>
+        <div class="pose-item"><div class="pose-lbl">Yaw</div><div class="pose-num" id="yaw-val">—</div></div>
+        <div class="pose-item"><div class="pose-lbl">Roll</div><div class="pose-num" id="roll-val">—</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Yawn Detection (MAR)</div>
+      <div class="metric-row">
+        <span class="metric-label">MAR</span>
+        <span class="metric-val ok" id="mar-val">—</span>
+      </div>
+      <div class="gauge-wrap"><div class="gauge-fill" id="mar-gauge" style="width:0%;background:var(--accent)"></div></div>
+      <div class="metric-row" style="margin-bottom:0">
+        <span class="metric-label" style="font-size:12px">Yawn frames</span>
+        <span id="yawn-frames" style="font-size:13px;font-weight:600">0</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Settings</div>
+      <div class="control-row">
+        <span class="control-label">EAR threshold</span>
+        <input type="range" id="ear-thr" min="0.15" max="0.35" step="0.01" value="0.22"
+               oninput="document.getElementById('ear-thr-val').textContent=parseFloat(this.value).toFixed(2);updateSettings()"/>
+        <span class="control-val" id="ear-thr-val">0.22</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">MAR threshold</span>
+        <input type="range" id="mar-thr" min="0.40" max="0.80" step="0.01" value="0.60"
+               oninput="document.getElementById('mar-thr-val').textContent=parseFloat(this.value).toFixed(2);updateSettings()"/>
+        <span class="control-val" id="mar-thr-val">0.60</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Audio alerts</span>
+        <button class="toggle on" id="audio-toggle" onclick="toggleAudio(this)"></button>
+        <span style="font-size:12px;color:var(--muted)" id="audio-label">Enabled</span>
+      </div>
+      <div style="margin-top:4px">
+        <button class="btn" onclick="resetCounters()">&#8635; Reset Counters</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Alert Log</div>
+      <div class="log-list" id="log-list"><div class="log-empty">No alerts yet</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let audioEnabled = true, lastLogLen = 0, lastBeepTime = 0;
+const DANGER_FRAMES = 48;
+const LEVEL_CFG = {
+  0: {cls:'ok',      pill:'ALERT',    icon:'✅', label:'Driver Alert',      color:'var(--ok)'},
+  1: {cls:'warning', pill:'WARNING',  icon:'⚠️', label:'Fatigue Warning',   color:'var(--warn)'},
+  2: {cls:'danger',  pill:'⚠ DROWSY', icon:'🚨', label:'DROWSINESS ALERT!', color:'var(--danger)'},
+};
+
+async function fetchStats() {
+  try {
+    const d = await (await fetch('/stats')).json();
+    updateUI(d); checkBrowserBeep(d.alert_level||0);
+  } catch {}
+}
+async function fetchLog() {
+  try {
+    const d = await (await fetch('/alert_log')).json();
+    if (d.log.length !== lastLogLen) { lastLogLen = d.log.length; renderLog(d.log); }
+  } catch {}
+}
+setInterval(fetchStats, 250);
+setInterval(fetchLog,   1000);
+
+function updateUI(d) {
+  const cfg = LEVEL_CFG[d.alert_level]||LEVEL_CFG[0];
+  const pill = document.getElementById('status-pill');
+  pill.className = 'status-pill '+cfg.cls; pill.textContent = cfg.pill;
+  const banner = document.getElementById('alert-banner');
+  banner.className = 'alert-banner '+cfg.cls;
+  document.getElementById('alert-icon').textContent   = cfg.icon;
+  document.getElementById('alert-label').textContent  = cfg.label;
+  document.getElementById('alert-reason').textContent = d.alert_reason||(d.face_detected?'All metrics normal':'No face detected');
+  const ov = document.getElementById('video-overlay');
+  ov.className = 'video-overlay '+(d.alert_level===2?'danger':d.alert_level===1?'warn':'');
+  document.getElementById('fps-chip').textContent = (d.fps||'—')+' FPS';
+  if (!d.face_detected) return;
+
+  const earOk = d.ear >= (d.ear_threshold||0.22);
+  setText('ear-val',  d.ear?.toFixed(3),       d.alert_level===2?'danger':d.alert_level===1?'warn':'ok');
+  setText('lear-val', d.left_ear?.toFixed(3));
+  setText('rear-val', d.right_ear?.toFixed(3));
+  setGauge('ear-gauge', Math.min(d.ear/0.40,1)*100, earOk?'var(--ok)':cfg.color);
+  document.getElementById('closed-frames').textContent = d.eye_closed_frames;
+  setGauge('closed-gauge', Math.min(d.eye_closed_frames/DANGER_FRAMES,1)*100,
+    d.alert_level===2?'var(--danger)':d.alert_level===1?'var(--warn)':'var(--ok)');
+  const pc = d.pitch<-20?'var(--danger)':d.pitch<-12?'var(--warn)':'var(--ok)';
+  document.getElementById('pitch-val').style.color = pc;
+  document.getElementById('pitch-val').textContent = (d.pitch>0?'+':'')+d.pitch+'°';
+  document.getElementById('yaw-val').textContent   = (d.yaw>0?'+':'')+d.yaw+'°';
+  document.getElementById('roll-val').textContent  = (d.roll>0?'+':'')+d.roll+'°';
+  setText('mar-val', d.mar?.toFixed(3), d.mar>(d.mar_threshold||0.60)?'warn':'ok');
+  setGauge('mar-gauge', Math.min(d.mar/0.80,1)*100, d.mar>(d.mar_threshold||0.60)?'var(--warn)':'var(--accent)');
+  document.getElementById('yawn-frames').textContent = d.yawn_frames;
+}
+function setText(id,val,cls=''){const e=document.getElementById(id);if(!e)return;e.textContent=val??'—';if(cls)e.className='metric-val '+cls;}
+function setGauge(id,pct,color){const e=document.getElementById(id);if(!e)return;e.style.width=pct+'%';e.style.background=color;}
+function renderLog(log){
+  const el=document.getElementById('log-list');
+  if(!log.length){el.innerHTML='<div class="log-empty">No alerts yet</div>';return;}
+  el.innerHTML=[...log].reverse().map(e=>`<div class="log-item"><span class="log-time">${e.time}</span><span class="log-level ${e.level}">${e.level}</span><span class="log-reason">${e.reason}</span></div>`).join('');
+}
+function updateSettings(){
+  fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ear_threshold:parseFloat(document.getElementById('ear-thr').value),
+                         mar_threshold:parseFloat(document.getElementById('mar-thr').value)})});
+}
+function toggleAudio(btn){
+  audioEnabled=!audioEnabled; btn.classList.toggle('on',audioEnabled);
+  document.getElementById('audio-label').textContent=audioEnabled?'Enabled':'Disabled';
+  fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio_enabled:audioEnabled})});
+}
+function resetCounters(){
+  fetch('/reset',{method:'POST'}).then(()=>{
+    document.getElementById('closed-frames').textContent='0';
+    document.getElementById('yawn-frames').textContent='0';
+    setGauge('closed-gauge',0,'var(--ok)');
+  });
+}
+const AudioCtx=window.AudioContext||window.webkitAudioContext; let actx;
+function beep(freq,dur,vol=0.4){try{if(!actx)actx=new AudioCtx();const o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);o.frequency.value=freq;g.gain.setValueAtTime(vol,actx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur);o.start();o.stop(actx.currentTime+dur);}catch{}}
+function checkBrowserBeep(level){
+  if(!audioEnabled)return;
+  const now=Date.now();
+  if(level===2&&now-lastBeepTime>1500){beep(1200,0.15);setTimeout(()=>beep(1200,0.15),180);setTimeout(()=>beep(1200,0.15),360);lastBeepTime=now;}
+  else if(level===1&&now-lastBeepTime>3000){beep(880,0.25);lastBeepTime=now;}
+}
+</script>
+</body>
+</html>
